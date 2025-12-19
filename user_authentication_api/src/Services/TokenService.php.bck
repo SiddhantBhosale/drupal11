@@ -1,0 +1,251 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\user_authentication_api\Services;
+
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Site\Settings;
+use Drupal\user\UserInterface;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\RequestException;
+use Symfony\Component\HttpFoundation\RequestStack;
+
+/**
+ * OAuth2 token service using Simple OAuth password grant.
+ *
+ * Issues OAuth tokens by calling the /oauth/token endpoint with
+ * password grant, delegating token generation to Simple OAuth module.
+ */
+class TokenService {
+
+  /**
+   * The logger channel.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  protected $logger;
+
+  /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  protected $configFactory;
+
+  /**
+   * The entity type manager.
+   *
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   */
+  protected $entityTypeManager;
+
+  /**
+   * The HTTP client.
+   *
+   * @var \GuzzleHttp\ClientInterface
+   */
+  protected $httpClient;
+
+  /**
+   * The request stack.
+   *
+   * @var \Symfony\Component\HttpFoundation\RequestStack
+   */
+  protected $requestStack;
+
+  /**
+   * The settings service.
+   *
+   * @var \Drupal\Core\Site\Settings
+   */
+  protected $settings;
+
+  /**
+   * Constructs a TokenService instance.
+   *
+   * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface $logger_factory
+   *   The logger factory.
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   *   The config factory.
+   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
+   *   The entity type manager.
+   * @param \GuzzleHttp\ClientInterface $http_client
+   *   The HTTP client.
+   * @param \Symfony\Component\HttpFoundation\RequestStack $request_stack
+   *   The request stack.
+   * @param \Drupal\Core\Site\Settings $settings
+   *   The settings service.
+   */
+  public function __construct(
+    LoggerChannelFactoryInterface $logger_factory,
+    ConfigFactoryInterface $config_factory,
+    EntityTypeManagerInterface $entity_type_manager,
+    ClientInterface $http_client,
+    RequestStack $request_stack,
+    Settings $settings,
+  ) {
+    $this->logger = $logger_factory->get('user_authentication_api');
+    $this->configFactory = $config_factory;
+    $this->entityTypeManager = $entity_type_manager;
+    $this->httpClient = $http_client;
+    $this->requestStack = $request_stack;
+    $this->settings = $settings;
+  }
+
+  /**
+   * Get OAuth2 client credentials.
+   *
+   * Client ID is fetched from the default consumer entity.
+   * Client secret is retrieved from environment variable or defaults to config value.
+   *
+   * @return array|null
+   *   Array with 'client_id' and 'client_secret', or NULL if not found.
+   */
+  private function getOAuth2Credentials(): ?array {
+    try {
+      // Get client_id from default consumer entity.
+      $consumers = $this->entityTypeManager->getStorage('consumer')
+        ->loadByProperties(['is_default' => 1]);
+
+      if (empty($consumers)) {
+        $this->logger->error(
+          'No default OAuth2 consumer configured. '
+          . 'Create a consumer at /admin/config/services/consumer with "Is Default" enabled.'
+        );
+        return NULL;
+      }
+
+      $consumer = reset($consumers);
+      $client_id = $consumer->get('client_id')->value;
+
+      // Get client_secret from settings via dependency injection.
+      $client_secret = $this->settings->get('oauth_client_secret');
+
+      if (!$client_id || !$client_secret) {
+        $this->logger->error(
+          'OAuth2 credentials incomplete. '
+          . 'Ensure default consumer exists and oauth_client_secret is set in settings.php.'
+        );
+        return NULL;
+      }
+
+      return [
+        'client_id' => $client_id,
+        'client_secret' => $client_secret,
+      ];
+    }
+    catch (\Exception $e) {
+      $this->logger->error(
+        'Failed to load OAuth2 credentials: @error',
+        ['@error' => $e->getMessage()]
+      );
+      return NULL;
+    }
+  }
+
+  /**
+   * Generate OAuth2 tokens using password grant.
+   *
+   * @param \Drupal\user\UserInterface $user
+   *   The user entity.
+   * @param string $password
+   *   The user's password (or internal password for API calls).
+   *
+   * @return array|null
+   *   Array with access_token and refresh_token, or NULL on failure.
+   */
+  public function generateTokens(UserInterface $user, string $password): ?array {
+    try {
+      // Build absolute URL for OAuth token endpoint.
+      $request = $this->requestStack->getCurrentRequest();
+      $base_url = $request->getSchemeAndHttpHost();
+      $token_url = $base_url . '/oauth/token';
+
+      // Get OAuth2 client credentials from consumer entity.
+      $credentials = $this->getOAuth2Credentials();
+      if (!$credentials) {
+        return NULL;
+      }
+
+      if (empty($credentials['client_id']) || empty($credentials['client_secret'])) {
+        $this->logger->error('OAuth2 client credentials are missing.');
+        return NULL;
+      }
+
+      // Call /oauth/token with password grant.
+      $response = $this->httpClient->post($token_url, [
+        'form_params' => [
+          'grant_type' => 'password',
+          'client_id' => $credentials['client_id'],
+          'client_secret' => $credentials['client_secret'],
+          'username' => $user->getAccountName(),
+          'password' => $password,
+          'scope' => 'patient',
+        ],
+      ]);
+
+      $tokens = json_decode($response->getBody()->getContents(), TRUE);
+
+      $this->logger->info('OAuth2 tokens generated successfully');
+
+      return $tokens;
+    }
+    catch (RequestException $e) {
+      $this->logger->error('OAuth2 token generation failed: @error', [
+        '@error' => $e->getMessage(),
+      ]);
+
+      return NULL;
+    }
+  }
+
+  /**
+   * Refresh OAuth2 tokens using refresh token.
+   *
+   * @param string $refresh_token
+   *   The refresh token.
+   *
+   * @return array|null
+   *   Array with new access_token and refresh_token, or NULL on failure.
+   */
+  public function refreshTokens(string $refresh_token): ?array {
+    try {
+      // Build absolute URL for OAuth token endpoint.
+      $request = $this->requestStack->getCurrentRequest();
+      $base_url = $request->getSchemeAndHttpHost();
+      $token_url = $base_url . '/oauth/token';
+
+      // Get OAuth2 client credentials from consumer entity.
+      $credentials = $this->getOAuth2Credentials();
+      if (!$credentials) {
+        return NULL;
+      }
+
+      // Call /oauth/token with refresh_token grant.
+      $response = $this->httpClient->post($token_url, [
+        'form_params' => [
+          'grant_type' => 'refresh_token',
+          'client_id' => $credentials['client_id'],
+          'client_secret' => $credentials['client_secret'],
+          'refresh_token' => $refresh_token,
+        ],
+      ]);
+
+      $tokens = json_decode($response->getBody()->getContents(), TRUE);
+
+      $this->logger->info('OAuth2 tokens refreshed successfully');
+
+      return $tokens;
+    }
+    catch (RequestException $e) {
+      $this->logger->error('OAuth2 token refresh failed: @error', [
+        '@error' => $e->getMessage(),
+      ]);
+      return NULL;
+    }
+  }
+
+}

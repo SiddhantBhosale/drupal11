@@ -1,0 +1,8 @@
+'access razorpay api':
+  title: 'Access Razorpay API endpoints'
+  description: 'Allow access to create orders and verify payments'
+
+'administer razorpay api settings':
+  title: 'Administer Razorpay API'
+  description: 'Configure Razorpay API settings'
+  restrict access: true

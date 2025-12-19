@@ -1,0 +1,14 @@
+name: 'User Authentication API'
+type: module
+description: 'Production-ready REST API for user registration, login, and authentication with phone number support'
+core_version_requirement: ^10 || ^11
+package: 'Custom - user'
+
+dependencies:
+  - drupal:user
+  - drupal:rest
+  - phonenumber:phonenumber
+  - simple_oauth:simple_oauth
+  - simple_oauth:simple_oauth_password_grant
+  # - honeypot:honeypot
+  # - recaptcha_v3:recaptcha_v3

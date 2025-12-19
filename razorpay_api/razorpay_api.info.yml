@@ -1,0 +1,8 @@
+name: 'Razorpay API'
+type: module
+description: 'REST API endpoints for Razorpay payment integration (Same Domain)'
+core_version_requirement: ^10 || ^11
+package: 'Custom'
+dependencies:
+  - drupal:rest
+  - drupal:serialization

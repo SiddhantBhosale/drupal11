@@ -1,0 +1,9 @@
+name: 'Custom REST Resource'
+type: module
+description: 'Provides custom REST resources for exposing content data.'
+package: 'Custom'
+core_version_requirement: ^10 || ^11
+dependencies:
+  - drupal:rest
+  - drupal:serialization
+  - drupal:node

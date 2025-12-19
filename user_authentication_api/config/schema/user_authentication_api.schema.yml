@@ -1,0 +1,13 @@
+user_authentication_api.msg91:
+  type: config_object
+  label: 'MSG91 OTP Settings'
+  mapping:
+    auth_key:
+      type: string
+      label: 'MSG91 Auth Key'
+    template_id:
+      type: string
+      label: 'MSG91 Template ID (Optional)'
+    turnstile_secret_key:
+      type: string
+      label: 'Cloudflare Turnstile Secret Key'

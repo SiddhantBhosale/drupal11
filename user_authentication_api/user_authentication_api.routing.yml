@@ -1,0 +1,7 @@
+user_authentication_api.settings:
+  path: '/admin/config/services/user-authentication-api'
+  defaults:
+    _form: '\Drupal\user_authentication_api\Form\SettingsForm'
+    _title: 'User Authentication API Settings'
+  requirements:
+    _permission: 'administer site configuration'

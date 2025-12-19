@@ -1,0 +1,148 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the razorpay_api module.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function razorpay_api_schema() {
+  $schema['razorpay_failed_webhooks'] = [
+    'description' => 'Stores failed webhook processing attempts for retry.',
+    'fields' => [
+      'id' => [
+        'type' => 'serial',
+        'not null' => TRUE,
+        'description' => 'Primary Key: Unique ID.',
+      ],
+      'webhook_id' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'Razorpay webhook event ID.',
+      ],
+      'event_type' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'Webhook event type (e.g., payment.captured).',
+      ],
+      'payload' => [
+        'type' => 'text',
+        'size' => 'big',
+        'not null' => TRUE,
+        'description' => 'JSON encoded webhook payload.',
+      ],
+      'error_message' => [
+        'type' => 'text',
+        'not null' => TRUE,
+        'description' => 'Error message from failed processing.',
+      ],
+      'created' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'Timestamp when webhook failed.',
+      ],
+      'retry_count' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'Number of retry attempts.',
+      ],
+      'last_retry' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'Timestamp of last retry attempt.',
+      ],
+      'status' => [
+        'type' => 'varchar',
+        'length' => 50,
+        'not null' => TRUE,
+        'default' => 'failed',
+        'description' => 'Status: failed, retrying, resolved.',
+      ],
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'webhook_id' => ['webhook_id'],
+      'event_type' => ['event_type'],
+      'created' => ['created'],
+      'status' => ['status'],
+    ],
+  ];
+
+  return $schema;
+}
+
+/**
+ * Implements hook_requirements().
+ */
+function razorpay_api_requirements($phase) {
+  $requirements = [];
+
+  if ($phase == 'runtime') {
+    $config = \Drupal::config('custom_razorpay.settings');
+    $key_id = $config->get('key_id');
+    $key_secret = $config->get('key_secret');
+    $webhook_secret = $config->get('webhook_secret');
+
+    // Check if API keys are configured.
+    if (empty($key_id) || empty($key_secret)) {
+      $requirements['razorpay_api_keys'] = [
+        'title' => t('Razorpay API Configuration'),
+        'value' => t('API keys not configured'),
+        'description' => t('Razorpay API keys (key_id and key_secret) must be configured in the custom_razorpay settings.'),
+        'severity' => REQUIREMENT_ERROR,
+      ];
+    }
+    else {
+      $requirements['razorpay_api_keys'] = [
+        'title' => t('Razorpay API Configuration'),
+        'value' => t('API keys configured'),
+        'severity' => REQUIREMENT_OK,
+      ];
+    }
+
+    // Check if webhook secret is configured.
+    if (empty($webhook_secret)) {
+      $requirements['razorpay_webhook_secret'] = [
+        'title' => t('Razorpay Webhook Secret'),
+        'value' => t('Webhook secret not configured'),
+        'description' => t('Webhook secret must be configured for secure webhook processing.'),
+        'severity' => REQUIREMENT_WARNING,
+      ];
+    }
+    else {
+      $requirements['razorpay_webhook_secret'] = [
+        'title' => t('Razorpay Webhook Secret'),
+        'value' => t('Webhook secret configured'),
+        'severity' => REQUIREMENT_OK,
+      ];
+    }
+
+    // Check if Razorpay SDK is installed.
+    if (!class_exists('\Razorpay\Api\Api')) {
+      $requirements['razorpay_sdk'] = [
+        'title' => t('Razorpay PHP SDK'),
+        'value' => t('Not installed'),
+        'description' => t('The Razorpay PHP SDK is required. Run: composer require razorpay/razorpay'),
+        'severity' => REQUIREMENT_ERROR,
+      ];
+    }
+    else {
+      $requirements['razorpay_sdk'] = [
+        'title' => t('Razorpay PHP SDK'),
+        'value' => t('Installed'),
+        'severity' => REQUIREMENT_OK,
+      ];
+    }
+  }
+
+  return $requirements;
+}

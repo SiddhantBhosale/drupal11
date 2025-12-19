@@ -1,0 +1,25 @@
+services:
+  # Logger channel
+  logger.channel.user_authentication_api:
+    parent: logger.channel_base
+    arguments: ['user_authentication_api']
+  # Custom services
+  user_authentication_api.validation:
+    class: \Drupal\user_authentication_api\Services\ValidationService
+    arguments: ['@entity_type.manager', '@email.validator']
+  user_authentication_api.token:
+    class: Drupal\user_authentication_api\Services\TokenService
+    arguments: ['@simple_oauth.authorization_server']
+    #arguments: ['@logger.factory', '@config.factory', '@entity_type.manager', '@http_client', '@request_stack', '@settings']
+  user_authentication_api.msg91_otp:
+    class: \Drupal\user_authentication_api\Services\Msg91OtpService
+    arguments: ['@config.factory', '@http_client', '@logger.channel.user_authentication_api']
+  user_authentication_api.rate_limit:
+    class: \Drupal\user_authentication_api\Services\RateLimitService
+    arguments: ['@state']
+  user_authentication_api.turnstile:
+    class: \Drupal\user_authentication_api\Services\TurnstileService
+    arguments: ['@config.factory', '@http_client', '@logger.channel.user_authentication_api']
+  user_authentication_api.oauth.user_repository:
+    class: Drupal\user_authentication_api\OAuth\OtpUserRepository
+    decorates: simple_oauth.repository.user

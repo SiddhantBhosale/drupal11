@@ -1,0 +1,7 @@
+razorpay_api.settings:
+  path: '/admin/config/services/razorpay'
+  defaults:
+    _form: '\Drupal\razorpay_api\Form\RazorpayConfigForm'
+    _title: 'Razorpay API Settings'
+  requirements:
+    _permission: 'administer razorpay api settings'

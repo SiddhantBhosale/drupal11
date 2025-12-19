@@ -1,0 +1,18 @@
+services:
+  razorpay_api.api:
+    class: Drupal\razorpay_api\Service\RazorpayApiService
+    arguments: ['@config.factory', '@logger.factory']
+
+  razorpay_api.verification:
+    class: Drupal\razorpay_api\Service\RazorpayVerificationService
+    arguments: ['@razorpay_api.api', '@logger.factory', '@config.factory']
+
+  razorpay_api.order_service:
+    class: Drupal\razorpay_api\Service\OrderService
+    arguments: ['@entity_type.manager', '@current_user', '@datetime.time']
+
+  razorpay_api.event_subscriber:
+    class: Drupal\razorpay_api\EventSubscriber\RazorpayEventSubscriber
+    arguments: ['@logger.factory', '@database', '@entity_type.manager', '@state']
+    tags:
+      - { name: event_subscriber }

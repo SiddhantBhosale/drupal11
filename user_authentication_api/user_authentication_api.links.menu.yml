@@ -1,0 +1,6 @@
+user_authentication_api.settings:
+  title: 'User Authentication API'
+  description: 'Configure MSG91 OTP and Cloudflare Turnstile settings'
+  route_name: user_authentication_api.settings
+  parent: system.admin_config_services
+  weight: 10

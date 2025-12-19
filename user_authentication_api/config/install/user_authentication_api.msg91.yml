@@ -1,0 +1,5 @@
+# MSG91 OTP API Configuration
+# Get your auth_key from: https://control.msg91.com/app/settings/apikey
+auth_key: ''
+# Optional: Template ID for custom OTP message
+template_id: ''
